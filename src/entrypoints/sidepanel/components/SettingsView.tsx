@@ -5,7 +5,8 @@ import type { AIModel, ProviderId, UserSettings } from '../../../core/types';
 import { exportFullBackup } from '../../../services/backupService';
 import { clearAllData } from '../../../services/db';
 import { maskApiKey, saveSettings } from '../../../services/settings';
-import { btn, errorMessage, inputClass, requestListModels, requestTestConnection } from '../lib';
+import { canUseStoredKey } from '../../../services/ai/connection';
+import { btn, errorMessage, inputClass, requestFindWorkingModel, requestListModels, requestTestConnection } from '../lib';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface Props {
@@ -31,7 +32,7 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
   const [spaced, setSpaced] = useState(settings.includeSpacedRepetition);
   const [quick, setQuick] = useState(settings.quickTranslate);
   const [status, setStatus] = useState<Status>(null);
-  const [busy, setBusy] = useState<'test' | 'save' | null>(null);
+  const [busy, setBusy] = useState<'test' | 'save' | 'find' | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [models, setModels] = useState<AIModel[] | null>(null);
@@ -39,8 +40,8 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
   const [loadingModels, setLoadingModels] = useState(false);
   const [modelRefresh, setModelRefresh] = useState(0);
 
-  const hasStoredKey = settings.apiKey.length > 0;
   const trimmedBase = baseUrl.trim();
+  const hasStoredKey = canUseStoredKey({ provider, baseUrl: trimmedBase || undefined }, settings);
   const baseUrlError =
     trimmedBase && !isAllowedBaseUrl(trimmedBase)
       ? 'Use https:// (http:// only for localhost).'
@@ -51,7 +52,7 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
     setModels(null);
     setModelListError(null);
     setLoadingModels(false);
-    if (provider !== 'gemini' || !(apiKey.trim() || settings.apiKey) || baseUrlError) return;
+    if (provider !== 'gemini' || !(apiKey.trim() || hasStoredKey) || baseUrlError) return;
     let active = true;
     setLoadingModels(true);
     const timer = setTimeout(() => {
@@ -70,13 +71,31 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
       active = false;
       clearTimeout(timer);
     };
-  }, [provider, apiKey, settings.apiKey, trimmedBase, baseUrlError, modelRefresh]);
+  }, [provider, apiKey, settings.apiKey, trimmedBase, baseUrlError, modelRefresh, hasStoredKey]);
 
   const changeProvider = (next: ProviderId) => {
     // Swap the model only if the user hadn't customised it.
     if (model === DEFAULT_MODELS[provider]) setModel(DEFAULT_MODELS[next]);
     setProvider(next);
+    setApiKey('');
     setStatus(null);
+  };
+
+  const findModel = async () => {
+    setBusy('find');
+    setStatus(null);
+    try {
+      const result = await requestFindWorkingModel({
+        provider,
+        apiKey: apiKey.trim() || undefined,
+        baseUrl: trimmedBase || undefined,
+        currentModel: model.trim() || undefined,
+      });
+      if (result.ok) setModel(result.model.id);
+      setStatus({ ok: result.ok, message: result.message });
+    } finally {
+      setBusy(null);
+    }
   };
 
   const test = async () => {
@@ -98,7 +117,7 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
     try {
       await saveSettings({
         provider,
-        apiKey: apiKey.trim() || settings.apiKey,
+        apiKey: apiKey.trim() || (hasStoredKey ? settings.apiKey : ''),
         baseUrl: trimmedBase || undefined,
         model: model.trim(),
         preferredStoryTopic: topic.trim() || undefined,
@@ -157,6 +176,7 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
         <select
           className={inputClass}
           value={provider}
+          disabled={busy !== null}
           onChange={(e) => changeProvider(e.target.value as ProviderId)}
         >
           {PROVIDERS.map((p) => (
@@ -175,6 +195,7 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
           autoComplete="off"
           spellCheck={false}
           value={apiKey}
+          disabled={busy !== null}
           placeholder={hasStoredKey ? `Saved: ${maskApiKey(settings.apiKey)}` : 'Paste your API key'}
           onChange={(e) => setApiKey(e.target.value)}
         />
@@ -190,6 +211,7 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
             className={inputClass}
             type="url"
             value={baseUrl}
+            disabled={busy !== null}
             placeholder="https://api.openai.com/v1"
             onChange={(e) => setBaseUrl(e.target.value)}
           />
@@ -227,6 +249,17 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
             >
               {loadingModels ? 'Loading models...' : 'Refresh models'}
             </button>
+            <button
+              type="button"
+              className={btn.secondary}
+              disabled={busy !== null || !(apiKey.trim() || hasStoredKey) || !!baseUrlError}
+              onClick={() => void findModel()}
+            >
+              {busy === 'find' ? 'Testing available models...' : 'Find working model'}
+            </button>
+            <p className="text-xs text-slate-500">
+              Tests up to 3 listed Flash text models with a small generation request. Uses API quota; allow up to 75 seconds.
+            </p>
             {modelListError && <p className="text-xs text-red-600" role="status">{modelListError}</p>}
             {models?.length === 0 && (
               <p className="text-xs text-amber-700" role="status">
@@ -250,6 +283,7 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
           <input
             className={inputClass}
             value={model}
+            disabled={busy !== null}
             onChange={(e) => {
               setModel(e.target.value);
               setStatus(null);
@@ -306,7 +340,7 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
           type="button"
           className={btn.secondary}
           onClick={() => void test()}
-          disabled={busy !== null || !model.trim() || !!baseUrlError}
+          disabled={busy !== null || !model.trim() || !(apiKey.trim() || hasStoredKey) || !!baseUrlError}
         >
           {busy === 'test' ? 'Testing…' : 'Test Connection'}
         </button>

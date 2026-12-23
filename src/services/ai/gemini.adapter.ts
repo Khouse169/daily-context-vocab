@@ -88,6 +88,27 @@ function headers(apiKey: string): HeadersInit {
   return { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey };
 }
 
+function generatedText(json: unknown): string {
+  const parsed = GeminiResponse.safeParse(json);
+  if (!parsed.success) throw new AIProviderError('Unexpected response format from Gemini.');
+  const blockReason = parsed.data.promptFeedback?.blockReason;
+  if (blockReason) throw new AIProviderError(`Gemini blocked the request (${blockReason}).`);
+  const candidate = parsed.data.candidates?.[0];
+  const text = (candidate?.content?.parts ?? [])
+    .filter((part) => !part.thought)
+    .map((part) => part.text ?? '')
+    .join('');
+  if (!text.trim()) {
+    const reason = candidate?.finishReason;
+    throw new AIProviderError(
+      reason === 'MAX_TOKENS'
+        ? 'Gemini stopped before finishing (MAX_TOKENS). Try fewer items.'
+        : `Gemini returned an empty response${reason ? ` (${reason})` : ''}.`,
+    );
+  }
+  return text;
+}
+
 export const geminiAdapter: AIProviderAdapter = {
   id: 'gemini',
   label: 'Google Gemini',
@@ -141,41 +162,37 @@ export const geminiAdapter: AIProviderAdapter = {
     const json = await requestJson(
       endpoint(settings, ':generateContent'),
       { method: 'POST', headers: headers(settings.apiKey), body: JSON.stringify(body) },
-      { apiKey: settings.apiKey, timeoutMs: LIMITS.generateTimeoutMs, signal: options?.signal },
+      { apiKey: settings.apiKey, timeoutMs: LIMITS.generateTimeoutMs, signal: options?.signal, retries: 2 },
     );
-
-    const parsed = GeminiResponse.safeParse(json);
-    if (!parsed.success) throw new AIProviderError('Unexpected response format from Gemini.');
-    const blockReason = parsed.data.promptFeedback?.blockReason;
-    if (blockReason) throw new AIProviderError(`Gemini blocked the request (${blockReason}).`);
-
-    const candidate = parsed.data.candidates?.[0];
-    const text = (candidate?.content?.parts ?? [])
-      .filter((part) => !part.thought)
-      .map((part) => part.text ?? '')
-      .join('');
-    if (!text.trim()) {
-      const reason = candidate?.finishReason;
-      throw new AIProviderError(
-        reason === 'MAX_TOKENS'
-          ? 'Gemini stopped before finishing (MAX_TOKENS). Try fewer items.'
-          : `Gemini returned an empty response${reason ? ` (${reason})` : ''}.`,
-      );
-    }
-    return parseAIContent(text);
+    return parseAIContent(generatedText(json));
   },
 
   async testConnection(settings, options) {
     const json = await requestJson(
-      endpoint(settings),
-      { method: 'GET', headers: headers(settings.apiKey) },
+      endpoint(settings, ':generateContent'),
+      {
+        method: 'POST',
+        headers: headers(settings.apiKey),
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: 'Return a JSON object with status set to ok.' }] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: { status: { type: 'STRING', enum: ['ok'] } },
+              required: ['status'],
+            },
+          },
+        }),
+      },
       { apiKey: settings.apiKey, timeoutMs: LIMITS.testTimeoutMs, signal: options?.signal },
     );
-    const parsed = GeminiModel.safeParse(json);
-    if (!parsed.success) throw new AIProviderError('Unexpected model information from Gemini.');
-    if (!parsed.data.supportedGenerationMethods?.includes('generateContent')) {
-      throw new AIProviderError('This model does not support generateContent. Load models and choose another model.');
+    let content: unknown;
+    const text = generatedText(json);
+    try { content = JSON.parse(text); } catch { /* Validation below produces a safe error. */ }
+    if (!z.object({ status: z.literal('ok') }).safeParse(content).success) {
+      throw new AIProviderError('Gemini did not generate the expected test JSON. Try another text model.');
     }
-    return `Connected to Gemini. Model "${settings.model}" supports generateContent. Generation also requires sufficient quota.`;
+    return `Model "${settings.model}" generated JSON successfully. Availability can still change with demand and quota.`;
   },
 };

@@ -144,6 +144,7 @@ export interface ConnectionDraft {
 }
 
 export type ModelListDraft = Omit<ConnectionDraft, 'model'>;
+export type FindModelDraft = ModelListDraft & { currentModel?: string };
 
 export interface AIModel {
   id: string;
@@ -154,11 +155,16 @@ export type ListModelsResponse =
   | { ok: true; models: AIModel[] }
   | { ok: false; message: string };
 
+export type FindModelResponse =
+  | { ok: true; model: AIModel; message: string }
+  | { ok: false; message: string };
+
 export type RuntimeMessage =
   | { type: 'CAPTURE_VOCAB'; payload: CapturePayload }
   | { type: 'GENERATE_PACK'; payload: { dateKey: string; force: boolean } }
   | { type: 'TEST_CONNECTION'; payload: ConnectionDraft }
-  | { type: 'LIST_MODELS'; payload: ModelListDraft };
+  | { type: 'LIST_MODELS'; payload: ModelListDraft }
+  | { type: 'FIND_WORKING_MODEL'; payload: FindModelDraft };
 
 export type GeneratePackResponse =
   | { ok: true; pack: DailyStudyPack; fromCache: boolean }

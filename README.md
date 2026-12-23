@@ -50,6 +50,14 @@ ngủ hoặc trình duyệt bận. Reload lần đầu vẫn cần thao tác th�
 
 ## Kiểm tra và bảo mật
 
+Nếu Generate báo HTTP 503, server của model có thể đang quá tải. Request tạo bài
+học được thử lại tối đa 2 lần với thời gian chờ tăng dần, trong cùng giới hạn
+timeout. Nếu vẫn lỗi, mở Settings → **Find working model** để thử tối đa 3 model
+Flash từ danh sách Gemini hiện tại. Chỉ khi một model sinh JSON thành công,
+giao diện mới chọn nó; nhấn **Save** để lưu lựa chọn. Phép thử có sử dụng quota
+và không đảm bảo model sẽ luôn khả dụng sau đó. **Test Connection** của Gemini
+cũng gọi thử sinh JSON thật, thay vì chỉ kiểm tra metadata của model.
+
 ```powershell
 npm run verify
 npm run security:scan

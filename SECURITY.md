@@ -5,6 +5,8 @@
 - Enter provider keys in extension Settings. Keys are kept in browser-local
   storage, restricted to trusted extension contexts, and are excluded from backups.
 - Provider requests send credentials in headers. Error messages redact the key.
+- Saved credentials are reused only for their configured provider and base URL.
+  Switching provider or endpoint requires entering a credential for the new target.
 - GitHub authentication stays in the operating system credential store. The
   extension and release artifacts do not receive GitHub tokens.
 - Environment files, signing keys, browser profiles, generated files and vocabulary

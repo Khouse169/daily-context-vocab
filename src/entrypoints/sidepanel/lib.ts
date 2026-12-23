@@ -3,6 +3,8 @@ import { browser } from 'wxt/browser';
 import type {
   ConnectionDraft,
   GeneratePackResponse,
+  FindModelDraft,
+  FindModelResponse,
   ListModelsResponse,
   ModelListDraft,
   RuntimeMessage,
@@ -78,6 +80,18 @@ export async function requestListModels(draft: ModelListDraft): Promise<ListMode
 
 export function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+export async function requestFindWorkingModel(draft: FindModelDraft): Promise<FindModelResponse> {
+  try {
+    const response = await send({ type: 'FIND_WORKING_MODEL', payload: draft });
+    if (response && typeof response === 'object' && 'ok' in response && 'message' in response) {
+      return response as FindModelResponse;
+    }
+  } catch {
+    // Background not reachable; fall through.
+  }
+  return { ok: false, message: 'The extension did not respond. Try again.' };
 }
 
 /** Shared Tailwind class strings. */

@@ -52,7 +52,7 @@ export const openaiAdapter: AIProviderAdapter = {
     const json = await requestJson(
       `${base(settings)}/chat/completions`,
       { method: 'POST', headers: headers(settings.apiKey), body: JSON.stringify(body) },
-      { apiKey: settings.apiKey, timeoutMs: LIMITS.generateTimeoutMs, signal: options?.signal },
+      { apiKey: settings.apiKey, timeoutMs: LIMITS.generateTimeoutMs, signal: options?.signal, retries: 2 },
     );
 
     const parsed = ChatCompletion.safeParse(json);

@@ -31,24 +31,68 @@ function describeHttpError(status: number, body: unknown, apiKey: string): strin
         ? 'Check the model name and base URL.'
         : status === 429
           ? 'Rate limit or quota reached. Try again later.'
-          : status >= 500
-            ? 'The provider had a server error. Try again later.'
-            : '';
+          : status === 503
+            ? 'The service is temporarily busy. Retry later or test another model in Settings.'
+            : status >= 500
+              ? 'The provider had a server error. Try again later.'
+              : '';
   const message = [`HTTP ${status}.`, hint, detail.slice(0, 300)].filter(Boolean).join(' ');
   return redact(message, apiKey);
 }
 
-/** fetch + timeout + JSON parsing + safe error messages. */
+function retryDelay(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** fetch + overall timeout + bounded retries for explicit server failures. */
 export async function requestJson(
   url: string,
   init: RequestInit,
-  { apiKey, timeoutMs, signal }: { apiKey: string; timeoutMs: number; signal?: AbortSignal },
+  { apiKey, timeoutMs, signal, retries = 0 }: {
+    apiKey: string;
+    timeoutMs: number;
+    signal?: AbortSignal;
+    retries?: number;
+  },
 ): Promise<unknown> {
   const signals = [AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])];
-  let response: Response;
+  const combinedSignal = AbortSignal.any(signals);
+  const retryLimit = Math.min(2, Math.max(0, Math.floor(retries)));
   try {
-    response = await fetch(url, { ...init, signal: AbortSignal.any(signals) });
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetch(url, { ...init, signal: combinedSignal });
+      const raw = await response.text();
+      let body: unknown = null;
+      try { body = raw ? JSON.parse(raw) : null; } catch { /* Non-JSON error pages are handled by status. */ }
+      if (!response.ok) {
+        if (attempt < retryLimit && [500, 502, 503, 504].includes(response.status)) {
+          const retryAfter = response.headers.get('Retry-After');
+          const seconds = retryAfter === null ? NaN : Number(retryAfter);
+          const serverDelay = Number.isFinite(seconds)
+            ? Math.max(0, seconds * 1000)
+            : Math.max(0, Date.parse(retryAfter ?? '') - Date.now()) || 0;
+          const backoff = 1000 * 2 ** attempt + Math.floor(Math.random() * 250);
+          await retryDelay(Math.min(Math.max(backoff, serverDelay), timeoutMs), combinedSignal);
+          continue;
+        }
+        throw new AIProviderError(describeHttpError(response.status, body, apiKey), response.status);
+      }
+      if (body === null) throw new AIProviderError('The provider returned a non-JSON response.');
+      return body;
+    }
   } catch (error) {
+    if (error instanceof AIProviderError) throw error;
     if (error instanceof DOMException && error.name === 'TimeoutError') {
       throw new AIProviderError(`The request timed out after ${Math.round(timeoutMs / 1000)}s.`);
     }
@@ -59,19 +103,6 @@ export async function requestJson(
       'Network error. Check your connection, the base URL, and that the endpoint allows browser (CORS) requests.',
     );
   }
-
-  const raw = await response.text();
-  let body: unknown = null;
-  try {
-    body = raw ? JSON.parse(raw) : null;
-  } catch {
-    body = null;
-  }
-  if (!response.ok) {
-    throw new AIProviderError(describeHttpError(response.status, body, apiKey), response.status);
-  }
-  if (body === null) throw new AIProviderError('The provider returned a non-JSON response.');
-  return body;
 }
 
 /** Parses the model's text output into a validated AIResponsePayload. */

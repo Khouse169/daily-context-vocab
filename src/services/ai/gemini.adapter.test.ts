@@ -72,16 +72,30 @@ describe('Gemini model discovery', () => {
 
 describe('Gemini model selection', () => {
   it('tests the exact selected model, including a models/ prefix', async () => {
-    respond(model('future-text-model'));
-    await expect(geminiAdapter.testConnection(settings)).resolves.toContain('supports generateContent');
+    respond({ candidates: [{ content: { parts: [{ text: '{"status":"ok"}' }] } }] });
+    await expect(geminiAdapter.testConnection(settings)).resolves.toContain('generated JSON successfully');
     expect(fetchMock.mock.calls[0]![0]).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/models/future-text-model',
+      'https://generativelanguage.googleapis.com/v1beta/models/future-text-model:generateContent',
     );
+    expect(fetchMock.mock.calls[0]![1]?.method).toBe('POST');
+    const body = JSON.parse(String(fetchMock.mock.calls[0]![1]?.body));
+    expect(body.generationConfig.responseMimeType).toBe('application/json');
   });
 
-  it('rejects models that cannot generate content', async () => {
-    respond(model('embedding', ['embedContent']));
-    await expect(geminiAdapter.testConnection(settings)).rejects.toThrow('does not support generateContent');
+  it('reports overload during a real generation test even if the model is listed', async () => {
+    respond({ error: { message: 'High demand' } }, 503);
+    await expect(geminiAdapter.testConnection(settings)).rejects.toThrow('HTTP 503');
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('does not accept model metadata as proof that generation works', async () => {
+    respond(model('future-text-model'));
+    await expect(geminiAdapter.testConnection(settings)).rejects.toThrow('empty response');
+  });
+
+  it('rejects generated JSON that does not match the test schema', async () => {
+    respond({ candidates: [{ content: { parts: [{ text: '{"wrong":true}' }] } }] });
+    await expect(geminiAdapter.testConnection(settings)).rejects.toThrow('expected test JSON');
   });
 
   it('sends generation to the selected model without silently falling back on a 404', async () => {

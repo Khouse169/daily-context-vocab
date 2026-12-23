@@ -7,6 +7,8 @@ import type {
   CaptureResponse,
   ConnectionDraft,
   GeneratePackResponse,
+  FindModelDraft,
+  FindModelResponse,
   ListModelsResponse,
   ModelListDraft,
   RuntimeMessage,
@@ -14,6 +16,8 @@ import type {
 } from '../core/types';
 import { AIProviderError } from '../services/ai/provider.interface';
 import { getAdapter } from '../services/ai/registry';
+import { canUseStoredKey } from '../services/ai/connection';
+import { findWorkingGeminiModel } from '../services/ai/findWorkingModel';
 import type { VocabItem } from '../core/types';
 import {
   applyQuickDefinitions,
@@ -96,7 +100,7 @@ function handleGenerate(dateKey: string, force: boolean): Promise<GeneratePackRe
 
 async function handleTestConnection(draft: ConnectionDraft): Promise<TestConnectionResponse> {
   const stored = await loadSettings();
-  const apiKey = draft.apiKey?.trim() || stored.apiKey;
+  const apiKey = draft.apiKey?.trim() || (canUseStoredKey(draft, stored) ? stored.apiKey : '');
   if (!apiKey) return { ok: false, message: 'Enter an API key first.' };
   try {
     const message = await getAdapter(draft.provider).testConnection({
@@ -114,7 +118,8 @@ async function handleTestConnection(draft: ConnectionDraft): Promise<TestConnect
 }
 
 async function handleListModels(draft: ModelListDraft): Promise<ListModelsResponse> {
-  const apiKey = draft.apiKey?.trim() || (await loadSettings()).apiKey;
+  const stored = await loadSettings();
+  const apiKey = draft.apiKey?.trim() || (canUseStoredKey(draft, stored) ? stored.apiKey : '');
   if (!apiKey) return { ok: false, message: 'Enter an API key first.' };
   const adapter = getAdapter(draft.provider);
   if (!adapter.listModels) return { ok: false, message: 'Enter the model name manually for this provider.' };
@@ -129,6 +134,18 @@ async function handleListModels(draft: ModelListDraft): Promise<ListModelsRespon
   }
 }
 
+async function handleFindModel(draft: FindModelDraft): Promise<FindModelResponse> {
+  const stored = await loadSettings();
+  const apiKey = draft.apiKey?.trim() || (canUseStoredKey(draft, stored) ? stored.apiKey : '');
+  if (!apiKey) return { ok: false, message: 'Enter an API key for this provider and endpoint first.' };
+  if (draft.provider !== 'gemini') return { ok: false, message: 'Automatic model discovery is available for Gemini.' };
+  try {
+    return await findWorkingGeminiModel({ apiKey, model: draft.currentModel ?? '', baseUrl: draft.baseUrl });
+  } catch (error) {
+    return { ok: false, message: error instanceof AIProviderError ? error.message : 'Could not test available models.' };
+  }
+}
+
 function route(message: RuntimeMessage, fromTab: boolean): Promise<unknown> | null {
   switch (message.type) {
     case 'CAPTURE_VOCAB':
@@ -140,6 +157,8 @@ function route(message: RuntimeMessage, fromTab: boolean): Promise<unknown> | nu
       return fromTab ? null : handleTestConnection(message.payload);
     case 'LIST_MODELS':
       return fromTab ? null : handleListModels(message.payload);
+    case 'FIND_WORKING_MODEL':
+      return fromTab ? null : handleFindModel(message.payload);
   }
 }
 
