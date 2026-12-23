@@ -7,6 +7,8 @@ import type {
   CaptureResponse,
   ConnectionDraft,
   GeneratePackResponse,
+  ListModelsResponse,
+  ModelListDraft,
   RuntimeMessage,
   TestConnectionResponse,
 } from '../core/types';
@@ -23,6 +25,7 @@ import { quickDefine } from '../services/quickTranslate';
 import { loadSettings } from '../services/settings';
 import { StudyPackError, generateStudyPack } from '../services/studyPack';
 import { createVocabItem } from '../services/textProcessor';
+import { startLocalReload } from '../services/localReload';
 
 const CAPTURE_SCRIPT = '/content-scripts/content.js';
 
@@ -110,6 +113,22 @@ async function handleTestConnection(draft: ConnectionDraft): Promise<TestConnect
   }
 }
 
+async function handleListModels(draft: ModelListDraft): Promise<ListModelsResponse> {
+  const apiKey = draft.apiKey?.trim() || (await loadSettings()).apiKey;
+  if (!apiKey) return { ok: false, message: 'Enter an API key first.' };
+  const adapter = getAdapter(draft.provider);
+  if (!adapter.listModels) return { ok: false, message: 'Enter the model name manually for this provider.' };
+  try {
+    const models = await adapter.listModels({ apiKey, baseUrl: draft.baseUrl });
+    return { ok: true, models };
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof AIProviderError ? error.message : 'Could not load models.',
+    };
+  }
+}
+
 function route(message: RuntimeMessage, fromTab: boolean): Promise<unknown> | null {
   switch (message.type) {
     case 'CAPTURE_VOCAB':
@@ -119,10 +138,17 @@ function route(message: RuntimeMessage, fromTab: boolean): Promise<unknown> | nu
       return fromTab ? null : handleGenerate(message.payload.dateKey, message.payload.force);
     case 'TEST_CONNECTION':
       return fromTab ? null : handleTestConnection(message.payload);
+    case 'LIST_MODELS':
+      return fromTab ? null : handleListModels(message.payload);
   }
 }
 
 export default defineBackground(() => {
+  // Captured web pages must not be able to read provider credentials.
+  void browser.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+  if (import.meta.env.WXT_LOCAL_RELOAD === 'true') {
+    startLocalReload(import.meta.env.WXT_LOCAL_BUILD_ID, () => inFlight.size === 0);
+  }
   browser.runtime.onInstalled.addListener(() => {
     void browser.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
   });

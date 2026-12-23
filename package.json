@@ -5,6 +5,14 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "test": "vitest run",
+    "check": "npm test && npm run compile",
+    "verify": "node scripts/verify.mjs",
+    "security:scan": "node scripts/scan-secrets.mjs",
+    "release:edge": "node scripts/release-edge.mjs",
+    "install:edge": "node scripts/release-edge.mjs --local-only",
+    "workflow:setup": "node scripts/setup-workflow.mjs",
+    "test:reload": "node scripts/test-reload.mjs",
     "dev": "wxt",
     "dev:edge": "wxt -b edge",
     "build": "wxt build",
@@ -23,11 +31,13 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@wxt-dev/module-react": "^1.2.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
     "wxt": "^0.21.5"
   }
 }

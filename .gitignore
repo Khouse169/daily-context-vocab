@@ -4,3 +4,17 @@ node_modules
 stats.html
 *.log
 .DS_Store
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crx
+credentials.json
+secrets.json
+web-ext.config.ts
+*.local
+coverage/
+daily-context-vocab-backup-*.json
+daily-context-vocab-deck-*.json

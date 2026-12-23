@@ -1,0 +1,72 @@
+﻿# Daily Context Vocab
+
+Extension cá nhân lưu từ vựng tiếng Anh trong ngữ cảnh và tạo bài học hằng ngày.
+
+## Cài đặt trên Edge
+
+Yêu cầu Node.js 24, npm, Git, GitHub CLI và Edge trên Windows x64.
+
+```powershell
+npm ci
+npm run workflow:setup
+npm run install:edge
+```
+
+Mở `edge://extensions`, bật Developer mode và Load unpacked từ
+`.output/edge-mv3`. Nếu extension đã được cài từ đúng thư mục này, chỉ nhấn
+Reload một lần để bật cơ chế cập nhật. Không gỡ extension cũ: giữ cùng ID và
+đường dẫn để giữ dữ liệu đã lưu. API key được nhập trong Settings của extension.
+
+## Phát hành thay đổi
+
+Commit các thay đổi vào `main`, rồi chạy:
+
+```powershell
+npm run release:edge
+```
+
+Quy trình chạy lần lượt:
+
+1. Kiểm tra working tree sạch và quét secret trong lịch sử nhánh, mã nguồn.
+2. Chạy kiểm thử, TypeScript, build Chrome/Edge và kiểm tra dependency runtime.
+3. Build bản Edge hỗ trợ reload vào thư mục tạm, rồi quét cả bản build.
+4. Push duy nhất `main` lên `Khouse169/daily-context-vocab`.
+5. Chờ GitHub Actions thành công.
+6. Cập nhật `.output/edge-mv3`, ghi dấu phiên bản sau cùng.
+7. Extension tự reload sau khoảng một phút, khi không đang tạo bài học.
+
+Nếu kiểm tra, push hoặc CI thất bại, bản Edge đang dùng không được cập nhật.
+Working tree phải sạch để code được test, push và cài đặt thuộc cùng một commit.
+Lệnh phát hành không tự commit thay đổi.
+
+`npm run install:edge` chỉ kiểm tra và cập nhật trên máy, bỏ qua GitHub. Dùng cho
+lần thiết lập đầu hoặc khi cần kiểm tra cục bộ. `npm run verify` build vào
+`.output/verify`, không ghi đè bản Edge đang dùng. Không chạy `npm run build:edge`
+trực tiếp lên bản đang dùng nếu muốn duy trì cơ chế reload.
+
+Reload giữ dữ liệu đã lưu nhưng có thể đóng side panel hoặc mất trạng thái chưa
+lưu của giao diện. Đồng hồ kiểm tra chỉ chạy khi Edge mở; có thể chậm hơn khi máy
+ngủ hoặc trình duyệt bận. Reload lần đầu vẫn cần thao tác thủ công.
+
+## Kiểm tra và bảo mật
+
+```powershell
+npm run verify
+npm run security:scan
+npm run test:reload
+```
+
+`test:reload` mở Edge headless bằng profile tạm, xác nhận việc đọc phiên bản mới
+và reload thật, rồi đóng profile đó. Không dùng profile hoặc API key hằng ngày.
+
+Hook `.githooks/pre-push` chặn push ngoài `main`, chạy quét secret và kiểm tra
+trước mỗi push khi đã chạy `workflow:setup`. Để push xong tự cập nhật Edge, dùng
+`release:edge`; `git push` riêng lẻ chỉ chạy hook và CI.
+
+Workflow GitHub tạo artifact Chrome/Edge sau khi test thành công. Các artifact
+chỉ chứa file extension; bản hỗ trợ reload trên máy được build riêng. Không
+upload profile trình duyệt, backup dữ liệu hoặc file `.env`. Xem [SECURITY.md](SECURITY.md)
+về phạm vi bảo vệ và các cảnh báo dependency hiện tại.
+
+Chế độ sửa code trực tiếp vẫn có thể dùng `npm run dev` hoặc `npm run dev:edge`.
+WXT có [cơ chế reload khi phát triển](https://wxt.dev/guide/resources/how-wxt-works).

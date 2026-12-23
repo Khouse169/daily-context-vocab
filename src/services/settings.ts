@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { DEFAULT_MODELS, DEFAULT_SETTINGS, RETIRED_GEMINI_MODELS, STORAGE_KEYS } from '../core/constants';
+import { DEFAULT_SETTINGS, STORAGE_KEYS } from '../core/constants';
 import { UserSettingsSchema } from '../core/schemas';
 import type { UserSettings } from '../core/types';
 
@@ -10,13 +10,6 @@ export async function loadSettings(): Promise<UserSettings> {
     ...DEFAULT_SETTINGS,
     ...(stored && typeof stored === 'object' ? stored : {}),
   };
-  if (
-    candidate.provider === 'gemini' &&
-    typeof candidate.model === 'string' &&
-    RETIRED_GEMINI_MODELS.includes(candidate.model.trim().replace(/^models\//, ''))
-  ) {
-    candidate.model = DEFAULT_MODELS.gemini;
-  }
   const parsed = UserSettingsSchema.safeParse(candidate);
   if (parsed.success) return parsed.data;
 

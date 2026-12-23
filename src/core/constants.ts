@@ -28,13 +28,11 @@ export const LIMITS = {
   maxParagraphScan: 5_000,
 } as const;
 
+/** Initial suggestions only. Saved model choices are never replaced by these values. */
 export const DEFAULT_MODELS = {
   gemini: 'gemini-3.5-flash-lite',
   openai_compatible: 'gpt-4o-mini',
 } as const;
-
-/** Gemini models Google no longer serves to new API keys; saved settings using them are migrated to the default. */
-export const RETIRED_GEMINI_MODELS: readonly string[] = ['gemini-2.5-flash'];
 
 export const DEFAULT_SETTINGS: UserSettings = {
   provider: 'gemini',

@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
+  outDir: process.env.DCV_BUILD_ROOT || '.output',
   srcDir: 'src',
   modules: ['@wxt-dev/module-react'],
   manifest: {
@@ -13,10 +14,17 @@ export default defineConfig({
     // (it is not a permission string). `scripting` + `activeTab` let us inject the capture
     // script only into the tab where the user pressed the shortcut, instead of running a
     // content script on every site (<all_urls>).
-    permissions: ['storage', 'sidePanel', 'activeTab', 'scripting'],
+    permissions: [
+      'storage', 'sidePanel', 'activeTab', 'scripting',
+      ...(process.env.WXT_LOCAL_RELOAD === 'true' ? ['alarms'] : []),
+    ],
     // Free, keyless translation used right after capture (can be turned off in Settings).
     // Only the saved word/phrase is sent, never the page URL or sentence.
-    host_permissions: ['https://api.mymemory.translated.net/*', 'https://api.dictionaryapi.dev/*'],
+    host_permissions: [
+      'https://generativelanguage.googleapis.com/*',
+      'https://api.mymemory.translated.net/*',
+      'https://api.dictionaryapi.dev/*',
+    ],
     action: {
       default_title: 'Open Daily Context Vocab',
     },

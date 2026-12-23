@@ -1,0 +1,48 @@
+name: Test and build extension
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extension-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run security:scan
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run verify
+      - run: npm run security:scan -- .output/verify
+      - name: Upload Chrome build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: daily-context-vocab-chrome
+          path: .output/verify/chrome-mv3/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Edge build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: daily-context-vocab-edge
+          path: .output/verify/edge-mv3/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

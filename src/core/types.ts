@@ -143,10 +143,22 @@ export interface ConnectionDraft {
   model: string;
 }
 
+export type ModelListDraft = Omit<ConnectionDraft, 'model'>;
+
+export interface AIModel {
+  id: string;
+  label: string;
+}
+
+export type ListModelsResponse =
+  | { ok: true; models: AIModel[] }
+  | { ok: false; message: string };
+
 export type RuntimeMessage =
   | { type: 'CAPTURE_VOCAB'; payload: CapturePayload }
   | { type: 'GENERATE_PACK'; payload: { dateKey: string; force: boolean } }
-  | { type: 'TEST_CONNECTION'; payload: ConnectionDraft };
+  | { type: 'TEST_CONNECTION'; payload: ConnectionDraft }
+  | { type: 'LIST_MODELS'; payload: ModelListDraft };
 
 export type GeneratePackResponse =
   | { ok: true; pack: DailyStudyPack; fromCache: boolean }

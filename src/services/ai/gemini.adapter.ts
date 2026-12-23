@@ -1,9 +1,21 @@
 import { z } from 'zod';
 import { DEFAULT_MODELS, LIMITS, SYSTEM_PROMPT } from '../../core/constants';
+import type { AIModel } from '../../core/types';
 import { AIProviderError, type AIProviderAdapter, type AIRequestSettings } from './provider.interface';
 import { buildUserPrompt, parseAIContent, requestJson, trimSlash } from './shared';
 
 const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
+
+const GeminiModel = z.object({
+  name: z.string().regex(/^models\/[^/]+$/),
+  displayName: z.string().optional(),
+  supportedGenerationMethods: z.array(z.string()).optional(),
+});
+
+const GeminiModelList = z.object({
+  models: z.array(GeminiModel).default([]),
+  nextPageToken: z.string().optional(),
+});
 
 /** Gemini structured-output schema (OpenAPI subset). */
 const RESPONSE_SCHEMA = {
@@ -81,6 +93,41 @@ export const geminiAdapter: AIProviderAdapter = {
   label: 'Google Gemini',
   defaultModel: DEFAULT_MODELS.gemini,
 
+  async listModels(settings, options) {
+    const base = trimSlash(settings.baseUrl?.trim() || DEFAULT_BASE_URL);
+    const models = new Map<string, AIModel>();
+    const seenTokens = new Set<string>();
+    // One timeout covers all pages, rather than restarting for each page.
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(LIMITS.testTimeoutMs),
+      ...(options?.signal ? [options.signal] : []),
+    ]);
+    let pageToken: string | undefined;
+    do {
+      const url = new URL(`${base}/models`);
+      url.searchParams.set('pageSize', '1000');
+      if (pageToken) url.searchParams.set('pageToken', pageToken);
+      const json = await requestJson(
+        url.toString(),
+        { method: 'GET', headers: headers(settings.apiKey) },
+        { apiKey: settings.apiKey, timeoutMs: LIMITS.testTimeoutMs, signal },
+      );
+      const parsed = GeminiModelList.safeParse(json);
+      if (!parsed.success) throw new AIProviderError('Unexpected model list format from Gemini.');
+      for (const model of parsed.data.models) {
+        if (!model.supportedGenerationMethods?.includes('generateContent')) continue;
+        const id = model.name.replace(/^models\//, '');
+        models.set(id, { id, label: model.displayName || id });
+      }
+      pageToken = parsed.data.nextPageToken;
+      if (pageToken && seenTokens.has(pageToken)) {
+        throw new AIProviderError('Gemini returned a repeated model-list page. Try refreshing.');
+      }
+      if (pageToken) seenTokens.add(pageToken);
+    } while (pageToken);
+    return [...models.values()].sort((a, b) => a.id.localeCompare(b.id));
+  },
+
   async generateDailyContent(items, settings, options) {
     const body = {
       systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
@@ -119,11 +166,16 @@ export const geminiAdapter: AIProviderAdapter = {
   },
 
   async testConnection(settings, options) {
-    await requestJson(
+    const json = await requestJson(
       endpoint(settings),
       { method: 'GET', headers: headers(settings.apiKey) },
       { apiKey: settings.apiKey, timeoutMs: LIMITS.testTimeoutMs, signal: options?.signal },
     );
-    return `Connected to Gemini. Model "${settings.model}" is available.`;
+    const parsed = GeminiModel.safeParse(json);
+    if (!parsed.success) throw new AIProviderError('Unexpected model information from Gemini.');
+    if (!parsed.data.supportedGenerationMethods?.includes('generateContent')) {
+      throw new AIProviderError('This model does not support generateContent. Load models and choose another model.');
+    }
+    return `Connected to Gemini. Model "${settings.model}" supports generateContent. Generation also requires sufficient quota.`;
   },
 };

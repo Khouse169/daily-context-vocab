@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DEFAULT_MODELS } from '../../../core/constants';
 import { isAllowedBaseUrl } from '../../../core/schemas';
-import type { ProviderId, UserSettings } from '../../../core/types';
+import type { AIModel, ProviderId, UserSettings } from '../../../core/types';
 import { exportFullBackup } from '../../../services/backupService';
 import { clearAllData } from '../../../services/db';
 import { maskApiKey, saveSettings } from '../../../services/settings';
-import { btn, errorMessage, inputClass, requestTestConnection } from '../lib';
+import { btn, errorMessage, inputClass, requestListModels, requestTestConnection } from '../lib';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface Props {
@@ -34,6 +34,10 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
   const [busy, setBusy] = useState<'test' | 'save' | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [models, setModels] = useState<AIModel[] | null>(null);
+  const [modelListError, setModelListError] = useState<string | null>(null);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [modelRefresh, setModelRefresh] = useState(0);
 
   const hasStoredKey = settings.apiKey.length > 0;
   const trimmedBase = baseUrl.trim();
@@ -41,6 +45,32 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
     trimmedBase && !isAllowedBaseUrl(trimmedBase)
       ? 'Use https:// (http:// only for localhost).'
       : null;
+
+  // Reload for the current credentials. Ignore responses from an earlier key/provider.
+  useEffect(() => {
+    setModels(null);
+    setModelListError(null);
+    setLoadingModels(false);
+    if (provider !== 'gemini' || !(apiKey.trim() || settings.apiKey) || baseUrlError) return;
+    let active = true;
+    setLoadingModels(true);
+    const timer = setTimeout(() => {
+      void requestListModels({
+        provider,
+        apiKey: apiKey.trim() || undefined,
+        baseUrl: trimmedBase || undefined,
+      }).then((result) => {
+        if (!active) return;
+        if (result.ok) setModels(result.models);
+        else setModelListError(result.message);
+        setLoadingModels(false);
+      });
+    }, 600);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [provider, apiKey, settings.apiKey, trimmedBase, baseUrlError, modelRefresh]);
 
   const changeProvider = (next: ProviderId) => {
     // Swap the model only if the user hadn't customised it.
@@ -99,6 +129,8 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
 
   const canSave = (apiKey.trim() || hasStoredKey) && model.trim() && !baseUrlError;
   const showBaseUrl = provider === 'openai_compatible' || trimmedBase.length > 0;
+  const normalizedModel = model.trim().replace(/^models\//, '');
+  const listedModel = models?.some((entry) => entry.id === normalizedModel) ?? false;
 
   return (
     <div className="space-y-4 p-4">
@@ -165,10 +197,72 @@ export function SettingsView({ settings, onboarding = false, onDone }: Props) {
         </label>
       )}
 
-      <label className="block space-y-1">
-        <span className="text-sm font-medium">Model</span>
-        <input className={inputClass} value={model} onChange={(e) => setModel(e.target.value)} />
-      </label>
+      <div className="space-y-2">
+        {provider === 'gemini' && (
+          <>
+            <label className="block space-y-1">
+              <span className="text-sm font-medium">Available Gemini models</span>
+              <select
+                className={inputClass}
+                value={listedModel ? normalizedModel : ''}
+                disabled={loadingModels || !models?.length || busy !== null}
+                onChange={(e) => {
+                  if (e.target.value) setModel(e.target.value);
+                  setStatus(null);
+                }}
+              >
+                <option value="">{loadingModels ? 'Loading models...' : 'Choose a model'}</option>
+                {models?.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.label} ({entry.id})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className={btn.secondary}
+              disabled={loadingModels || busy !== null || !(apiKey.trim() || hasStoredKey) || !!baseUrlError}
+              onClick={() => setModelRefresh((value) => value + 1)}
+            >
+              {loadingModels ? 'Loading models...' : 'Refresh models'}
+            </button>
+            {modelListError && <p className="text-xs text-red-600" role="status">{modelListError}</p>}
+            {models?.length === 0 && (
+              <p className="text-xs text-amber-700" role="status">
+                Gemini returned no models supporting generateContent. You can still enter a model name below.
+              </p>
+            )}
+            {models !== null && models.length > 0 && normalizedModel && !listedModel && (
+              <p className="text-xs text-amber-700" role="status">
+                The current model is not in the returned list. Choose another model or test the name below.
+              </p>
+            )}
+            <p className="text-xs text-slate-500">
+              Loaded from Gemini using your API key. Refresh to find new models. Availability and quota may vary.
+            </p>
+          </>
+        )}
+        <label className="block space-y-1">
+          <span className="text-sm font-medium">
+            {provider === 'gemini' ? 'Model name (editable)' : 'Model'}
+          </span>
+          <input
+            className={inputClass}
+            value={model}
+            onChange={(e) => {
+              setModel(e.target.value);
+              setStatus(null);
+            }}
+            spellCheck={false}
+          />
+        </label>
+        {provider === 'gemini' && (
+          <p className="text-xs text-slate-500">
+            Select a model above or enter its exact name. Save keeps your choice until you change it.
+          </p>
+        )}
+      </div>
 
       <label className="block space-y-1">
         <span className="text-sm font-medium">Preferred story topic (optional)</span>

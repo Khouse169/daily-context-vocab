@@ -156,6 +156,14 @@ export const RuntimeMessageSchema: z.ZodType<RuntimeMessage> = z.discriminatedUn
     payload: z.object({ dateKey, force: z.boolean() }),
   }),
   z.object({
+    type: z.literal('LIST_MODELS'),
+    payload: z.object({
+      provider: z.enum(['gemini', 'openai_compatible']),
+      apiKey: z.string().trim().max(500).optional(),
+      baseUrl: baseUrl.optional(),
+    }),
+  }),
+  z.object({
     type: z.literal('TEST_CONNECTION'),
     payload: z.object({
       provider: z.enum(['gemini', 'openai_compatible']),

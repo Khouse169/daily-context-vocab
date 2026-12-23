@@ -1,4 +1,4 @@
-import type { AIInputItem, AIResponsePayload, ProviderId } from '../../core/types';
+import type { AIInputItem, AIModel, AIResponsePayload, ProviderId } from '../../core/types';
 
 /** Settings an adapter needs for one call. */
 export interface AIRequestSettings {
@@ -20,6 +20,10 @@ export interface AIProviderAdapter {
   readonly id: ProviderId;
   readonly label: string;
   readonly defaultModel: string;
+  listModels?(
+    settings: Omit<AIRequestSettings, 'model'>,
+    options?: AIRequestOptions,
+  ): Promise<AIModel[]>;
   generateDailyContent(
     items: AIInputItem[],
     settings: AIRequestSettings,

@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+if [ "$(git branch --show-current)" != "main" ] || [ -n "$(git status --porcelain)" ]; then
+  echo "Push from a clean, committed main branch so the checked code matches the published commit."
+  exit 1
+fi
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$local_ref" != "refs/heads/main" ] || [ "$remote_ref" != "refs/heads/main" ] || [ "$local_sha" != "$(git rev-parse HEAD)" ]; then
+    echo "Only main may be published by this repository's local workflow."
+    exit 1
+  fi
+done
+
+npm run security:scan
+npm run check

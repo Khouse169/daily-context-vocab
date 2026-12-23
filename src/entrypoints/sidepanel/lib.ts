@@ -3,6 +3,8 @@ import { browser } from 'wxt/browser';
 import type {
   ConnectionDraft,
   GeneratePackResponse,
+  ListModelsResponse,
+  ModelListDraft,
   RuntimeMessage,
   TestConnectionResponse,
   UserSettings,
@@ -55,6 +57,18 @@ export async function requestTestConnection(
     const response = await send({ type: 'TEST_CONNECTION', payload: draft });
     if (response && typeof response === 'object' && 'ok' in response && 'message' in response) {
       return response as TestConnectionResponse;
+    }
+  } catch {
+    // Background not reachable; fall through.
+  }
+  return { ok: false, message: 'The extension did not respond. Try again.' };
+}
+
+export async function requestListModels(draft: ModelListDraft): Promise<ListModelsResponse> {
+  try {
+    const response = await send({ type: 'LIST_MODELS', payload: draft });
+    if (response && typeof response === 'object' && 'ok' in response) {
+      return response as ListModelsResponse;
     }
   } catch {
     // Background not reachable; fall through.
