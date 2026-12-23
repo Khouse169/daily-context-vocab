@@ -28,7 +28,7 @@ npm run release:edge
 Quy trình chạy lần lượt:
 
 1. Kiểm tra working tree sạch và quét secret trong lịch sử nhánh, mã nguồn.
-2. Chạy kiểm thử, TypeScript, build Chrome/Edge và kiểm tra dependency runtime.
+2. Chạy kiểm thử, TypeScript, build Chrome/Edge và audit toàn bộ dependency, kể cả công cụ build.
 3. Build bản Edge hỗ trợ reload vào thư mục tạm, rồi quét cả bản build.
 4. Push duy nhất `main` lên `Khouse169/daily-context-vocab`.
 5. Chờ GitHub Actions thành công.
@@ -53,20 +53,21 @@ ngủ hoặc trình duyệt bận. Reload lần đầu vẫn cần thao tác th�
 ```powershell
 npm run verify
 npm run security:scan
+npm run security:audit
 npm run test:reload
 ```
 
 `test:reload` mở Edge headless bằng profile tạm, xác nhận việc đọc phiên bản mới
 và reload thật, rồi đóng profile đó. Không dùng profile hoặc API key hằng ngày.
 
-Hook `.githooks/pre-push` chặn push ngoài `main`, chạy quét secret và kiểm tra
+Hook `.githooks/pre-push` chặn push ngoài `main`, chạy quét secret, audit và kiểm tra
 trước mỗi push khi đã chạy `workflow:setup`. Để push xong tự cập nhật Edge, dùng
 `release:edge`; `git push` riêng lẻ chỉ chạy hook và CI.
 
 Workflow GitHub tạo artifact Chrome/Edge sau khi test thành công. Các artifact
 chỉ chứa file extension; bản hỗ trợ reload trên máy được build riêng. Không
 upload profile trình duyệt, backup dữ liệu hoặc file `.env`. Xem [SECURITY.md](SECURITY.md)
-về phạm vi bảo vệ và các cảnh báo dependency hiện tại.
+về phạm vi bảo vệ và cách xử lý dependency bảo mật.
 
 Chế độ sửa code trực tiếp vẫn có thể dùng `npm run dev` hoặc `npm run dev:edge`.
 WXT có [cơ chế reload khi phát triển](https://wxt.dev/guide/resources/how-wxt-works).

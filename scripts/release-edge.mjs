@@ -41,7 +41,7 @@ try {
   }
   await scanSecrets();
   npm('verify');
-  run(process.execPath, [process.env.npm_execpath, 'audit', '--omit=dev', '--audit-level=high']);
+  npm('security:audit');
   const buildId = `${revision}-${Date.now()}`;
   const stageRoot = '.output/release-stage';
   npm('build:edge', { DCV_BUILD_ROOT: stageRoot, WXT_LOCAL_RELOAD: 'true', WXT_LOCAL_BUILD_ID: buildId });

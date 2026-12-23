@@ -16,8 +16,10 @@
 ## Publication checks
 
 The release command requires a clean committed `main`, scans its reachable
-history and publishable files with Gitleaks, tests the code, audits runtime
-dependencies, scans generated files, pushes only `main`, and waits for CI.
+history and publishable files with Gitleaks, tests the code, audits all
+dependencies including build tools, scans generated files, pushes only `main`,
+and waits for CI. Release, pre-push and CI checks fail on any audit finding,
+including low-severity findings.
 
 Gitleaks is pinned to 8.30.1. Downloaded archives are checked against pinned
 SHA-256 checksums before extraction. GitHub Actions dependencies are pinned to
@@ -35,10 +37,17 @@ do not include the local reload code or permission.
 
 ## Dependency audit
 
-At the December 24, 2026 check, `npm audit --omit=dev` reported zero known runtime
-vulnerabilities. The complete audit reported five high-severity entries in the
-build-tool dependency chain (`domutils`, `htmlparser2`, `linkedom`, `wxt`, and
-`@wxt-dev/module-react`), with no automatic fix available. The release gate checks
-runtime dependencies; these build-tool alerts remain open and need reevaluation
-when upstream patches are available. No forced incompatible dependency override
-has been applied.
+The December 24, 2026 full audit reports zero known vulnerabilities after replacing
+the old parser in WXT's `linkedom` dependency chain. The five previous high-severity
+entries all traced to `htmlparser2` 10.1.0 using `domutils` 3.2.2. The fixed
+`domutils` line starts at 4.1.0; the lockfile now resolves 4.1.2 throughout.
+
+A scoped npm override pins only `linkedom`'s `htmlparser2` dependency to 11.0.0,
+which supports the fixed `domutils` line. `linkedom` has not yet updated its own
+declared parser range, so npm cannot apply this fix automatically. Node.js 24 is
+required; compatibility tests cover both ESM and CommonJS loading, actual side-panel
+HTML and WXT-style HTML rewriting. Build and browser checks also validate the change.
+Reevaluate the override when `linkedom` adopts a maintained parser version.
+
+Upstream advisories: [removeSubsets](https://github.com/advisories/GHSA-42h4-gpjh-8xhf)
+and [getFeed](https://github.com/advisories/GHSA-67qx-9g9r-35qr).
