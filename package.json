@@ -19,6 +19,7 @@
     "security:scan": "node scripts/scan-secrets.mjs",
     "security:audit": "npm audit --include=dev --audit-level=low",
     "release:edge": "node scripts/release-edge.mjs",
+    "package:downloads": "node scripts/package-downloads.mjs",
     "install:edge": "node scripts/release-edge.mjs --local-only",
     "workflow:setup": "node scripts/setup-workflow.mjs",
     "test:reload": "node scripts/test-reload.mjs",

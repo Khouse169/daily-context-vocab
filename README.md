@@ -2,7 +2,28 @@
 
 Extension cá nhân lưu từ vựng tiếng Anh trong ngữ cảnh và tạo bài học hằng ngày.
 
-## Cài đặt trên Edge
+## Tải extension và sử dụng
+
+Tải bản mới nhất tại **[GitHub Releases](https://github.com/Khouse169/daily-context-vocab/releases/latest)**:
+
+- **[Tải cho Edge](https://github.com/Khouse169/daily-context-vocab/releases/latest/download/daily-context-vocab-edge.zip)**
+- **[Tải cho Chrome](https://github.com/Khouse169/daily-context-vocab/releases/latest/download/daily-context-vocab-chrome.zip)**
+
+Bản tải đã build sẵn, không cần Node.js hoặc chạy mã nguồn.
+
+1. Tải ZIP đúng trình duyệt và giải nén vào một thư mục cố định.
+2. Mở `edge://extensions` hoặc `chrome://extensions`.
+3. Bật **Developer mode** → **Load unpacked**, chọn thư mục vừa giải nén có file `manifest.json`.
+4. Mở Daily Context Vocab trên thanh extension. Trong Settings, nhập key Gemini của chính bạn,
+   nhấn **Find working model** hoặc **Test Connection**, rồi **Save**.
+5. Chọn một từ/cụm từ tiếng Anh trên trang web, nhấn **Alt+S** để lưu và dùng **Generate study pack** để tạo bài học.
+
+File ZIP không kèm API key hoặc dữ liệu học. Dịch vụ Gemini có quota và có thể tính phí theo
+tài khoản của bạn. Để cập nhật bản ZIP, giải nén bản mới vào đúng thư mục đang cài rồi nhấn
+**Reload**; giữ nguyên đường dẫn và extension để giữ dữ liệu. Bản tải từ GitHub cài bằng
+Load unpacked, không phải bản phát hành trên Chrome Web Store hoặc Edge Add-ons.
+
+## Phát triển và tự cập nhật trên máy
 
 Yêu cầu Node.js 24, npm, Git, GitHub CLI và Edge trên Windows x64.
 
@@ -79,3 +100,9 @@ về phạm vi bảo vệ và cách xử lý dependency bảo mật.
 
 Chế độ sửa code trực tiếp vẫn có thể dùng `npm run dev` hoặc `npm run dev:edge`.
 WXT có [cơ chế reload khi phát triển](https://wxt.dev/guide/resources/how-wxt-works).
+
+## Tạo file tải về
+
+Chạy `npm run package:downloads` để test, audit, build, đóng gói và quét secret.
+Hai file ZIP cùng `SHA256SUMS.txt` nằm trong `.output/downloads`.
+Quy trình dùng thư mục riêng, không ghi đè bản Edge đang dùng trên máy.
